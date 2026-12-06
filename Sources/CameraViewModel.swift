@@ -204,6 +204,7 @@ final class CameraViewModel: NSObject, ObservableObject, AVCaptureVideoDataOutpu
     @Published var frameRect: CGRect = .zero
     @Published var targetRect: CGRect = .zero
     @Published var isScanning = false
+    @Published var autoMode = false
     @Published var pose: PoseGuide?
     @Published var focusPoint: CGPoint?
     @Published var focusToken = 0
@@ -242,6 +243,8 @@ final class CameraViewModel: NSObject, ObservableObject, AVCaptureVideoDataOutpu
     private var trackedObs: VNDetectedObjectObservation?
     private var seq = VNSequenceRequestHandler()
     private var autoFrameRequested = false
+    private var autoModeQ = false
+    private var lostFrames = 0
     private var poseActive = false
     private var frameCount = 0
 
@@ -279,7 +282,11 @@ final class CameraViewModel: NSObject, ObservableObject, AVCaptureVideoDataOutpu
         sessionQueue.async {
             self.configureSessionIfNeeded()
             if self.configured, !self.session.isRunning { self.session.startRunning() }
-            if self.configured { DispatchQueue.main.async { self.status = .ready } }
+            if self.configured {
+                DispatchQueue.main.async {
+                    self.status = .ready
+                }
+            }
         }
     }
 
@@ -497,11 +504,21 @@ final class CameraViewModel: NSObject, ObservableObject, AVCaptureVideoDataOutpu
         withAnimation(.spring(response: 0.4, dampingFraction: 0.72)) { frameRect = r; frameState = .editing }
     }
 
+    /// Fully automatic mode: find subject → lock → track → guide. Re-scans by itself if tracking is lost.
     func autoFrame() {
         Haptics.impact(.medium)
+        if autoMode { cancelFrame(); return }
         clearFrame()
+        autoMode = true
         isScanning = true
-        videoQueue.async { self.autoFrameRequested = true }
+        videoQueue.async { self.autoModeQ = true; self.lostFrames = 0; self.autoFrameRequested = true }
+    }
+
+    /// Stops auto mode and removes any frame.
+    func cancelFrame() {
+        autoMode = false
+        videoQueue.async { self.autoModeQ = false }
+        clearFrame()
     }
 
     /// Called when the finger lifts: start tracking the region with VNTrackObjectRequest.
@@ -555,9 +572,19 @@ final class CameraViewModel: NSObject, ObservableObject, AVCaptureVideoDataOutpu
         do { try seq.perform([req], on: pb, orientation: .up) } catch { return }
         guard let r = req.results?.first as? VNDetectedObjectObservation else { return }
         if r.confidence < 0.25 { // keep last good observation so tracking can re-acquire
+            lostFrames += 1
+            if autoModeQ, lostFrames > 20 { // auto mode: give up and re-scan the scene
+                lostFrames = 0; trackedObs = nil; autoFrameRequested = true
+                DispatchQueue.main.async {
+                    self.isScanning = true; self.live.guidance = nil
+                    withAnimation { self.frameState = .idle }
+                }
+                return
+            }
             DispatchQueue.main.async { if self.frameState == .locked, self.live.guidance != .lost { self.live.guidance = .lost } }
             return
         }
+        lostFrames = 0
         trackedObs = r
         let box = r.boundingBox // Vision space (bottom-left origin)
         DispatchQueue.main.async { self.applyTracked(box) }
@@ -608,10 +635,12 @@ final class CameraViewModel: NSObject, ObservableObject, AVCaptureVideoDataOutpu
         let s = (subject ?? CGRect(x: 0.25, y: 0.3, width: 0.5, height: 0.4)).intersection(unit)
         DispatchQueue.main.async {
             self.isScanning = false
-            Haptics.impact(.medium)
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
-                self.frameRect = self.mapper.visionToView(s)
-                self.frameState = .editing
+            let vr = self.mapper.visionToView(s)
+            if self.autoMode {
+                self.lockFrame(vr) // automatic: no manual sizing step
+            } else {
+                Haptics.impact(.medium)
+                withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) { self.frameRect = vr; self.frameState = .editing }
             }
         }
     }
