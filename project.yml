@@ -1,0 +1,39 @@
+name: LockOn
+options:
+  bundleIdPrefix: com.lockon
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  LockOn:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_NAME: LockOn
+        PRODUCT_BUNDLE_IDENTIFIER: com.lockon.camera
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: LockOn
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UIRequiresFullScreen: true
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+        NSCameraUsageDescription: LockOn needs the camera to show the live viewfinder and take photos.
+        NSPhotoLibraryAddUsageDescription: LockOn saves your photos and edits to your photo library.
+        NSMotionUsageDescription: LockOn uses motion sensors to power the spirit level.
