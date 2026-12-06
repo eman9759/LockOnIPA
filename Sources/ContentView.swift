@@ -272,10 +272,10 @@ struct ToolsRow: View {
     @ObservedObject var model: CameraViewModel
     var body: some View {
         HStack(spacing: 8) {
-            Button { model.autoFrame() } label: { GlassLabel(symbol: "sparkles", title: "Auto Frame", active: model.isScanning) }
+            Button { model.autoFrame() } label: { GlassLabel(symbol: "sparkles", title: "Auto", active: model.autoMode) }
             Button { model.beginCustomFrame() } label: { GlassLabel(symbol: "rectangle.dashed", title: "Frame", active: model.frameState == .editing) }
             if model.frameState != .idle {
-                Button { model.clearFrame() } label: {
+                Button { model.cancelFrame() } label: {
                     GlassLabel(symbol: model.frameState == .locked ? "lock.open.fill" : "xmark", title: model.frameState == .locked ? "Unlock" : "Clear")
                 }
             }
